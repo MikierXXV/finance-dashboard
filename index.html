@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panorama — Dashboard de mercados</title>
+  <meta name="description" content="Rentabilidades, señales técnicas y análisis de fondos, ETFs, acciones, renta fija y criptoactivos.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script>
+    // Aplica el tema guardado antes del primer render para evitar parpadeo.
+    const saved = localStorage.getItem("theme");
+    if (saved) document.documentElement.dataset.theme = saved;
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Panorama<span class="accent">.</span></a>
+      <span class="updated-at" id="updated-at"></span>
+      <nav class="nav-links">
+        <a href="index.html" class="active">Mercados</a>
+        <a href="advisor.html">Robo-Advisor</a>
+      </nav>
+      <button class="theme-toggle" id="theme-toggle" title="Cambiar tema">◐</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1 class="page-title">Panorama de mercados</h1>
+    <p class="page-subtitle">Rentabilidades y señales técnicas de índices, ETFs UCITS, renta fija, acciones, cripto y mercados emergentes.</p>
+
+    <div id="loading" class="loading">Cargando datos de mercado…</div>
+    <div id="error" class="error-box hidden"></div>
+
+    <div id="dashboard" class="hidden">
+      <div class="kpi-row" id="kpi-row"></div>
+
+      <div class="tabs" id="tabs"></div>
+
+      <div class="table-card">
+        <table class="returns">
+          <thead>
+            <tr>
+              <th>Activo</th>
+              <th>Precio</th>
+              <th>1D</th>
+              <th>1S</th>
+              <th>1M</th>
+              <th>6M</th>
+              <th>1A</th>
+              <th>YTD</th>
+              <th>12 meses</th>
+              <th>Señal</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+
+      <section id="detail-section" class="hidden">
+        <h2 class="section-title" id="detail-title-anchor">Detalle</h2>
+        <p class="section-subtitle">Evolución histórica, rentabilidades anuales y señales técnicas.</p>
+        <div class="detail-grid">
+          <div class="card">
+            <div class="detail-header">
+              <h3 id="detail-name"></h3>
+              <span class="detail-price" id="detail-price"></span>
+              <span id="detail-badge"></span>
+            </div>
+            <div class="range-buttons" id="range-buttons">
+              <button data-range="1M">1M</button>
+              <button data-range="6M">6M</button>
+              <button data-range="1A" class="active">1A</button>
+              <button data-range="5A">5A</button>
+              <button data-range="MAX">Máx</button>
+            </div>
+            <div id="detail-chart"></div>
+          </div>
+          <div class="card">
+            <h3 style="font-size:0.95rem; margin-bottom:4px;">Rentabilidad por año</h3>
+            <div id="annual-chart"></div>
+            <h3 style="font-size:0.95rem; margin:14px 0 0;">Señales técnicas</h3>
+            <ul class="signal-list" id="signal-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="section-title">Comparador</h2>
+        <p class="section-subtitle">Evolución normalizada (base 100) para comparar activos entre sí. Máximo 6.</p>
+        <div class="card">
+          <div class="compare-controls">
+            <select id="compare-select">
+              <option value="">+ Añadir activo…</option>
+            </select>
+            <div class="range-buttons" style="margin:0;">
+              <button data-crange="6M">6M</button>
+              <button data-crange="1A" class="active">1A</button>
+              <button data-crange="5A">5A</button>
+            </div>
+            <span id="compare-chips" style="display:flex; gap:6px; flex-wrap:wrap;"></span>
+          </div>
+          <div id="compare-chart"></div>
+        </div>
+      </section>
+
+      <p class="disclaimer">
+        ⚠️ Este dashboard es una herramienta informativa y educativa. No constituye asesoramiento financiero ni recomendación de inversión.
+        Las rentabilidades pasadas no garantizan rentabilidades futuras. Datos: Yahoo Finance y CoinGecko; pueden contener retrasos o errores.
+      </p>
+    </div>
+  </main>
+
+  <script src="assets/vendor/apexcharts.min.js"></script>
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>

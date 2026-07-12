@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robo-Advisor — Panorama</title>
+  <meta name="description" content="Cuestionario de perfil de riesgo con cartera recomendada y señales de mercado.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script>
+    const saved = localStorage.getItem("theme");
+    if (saved) document.documentElement.dataset.theme = saved;
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">Panorama<span class="accent">.</span></a>
+      <span class="updated-at" id="updated-at"></span>
+      <nav class="nav-links">
+        <a href="index.html">Mercados</a>
+        <a href="advisor.html" class="active">Robo-Advisor</a>
+      </nav>
+      <button class="theme-toggle" id="theme-toggle" title="Cambiar tema">◐</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1 class="page-title">Robo-Advisor</h1>
+    <p class="page-subtitle">Responde 6 preguntas y obtén un perfil de riesgo con una cartera orientativa, ajustada a las señales actuales del mercado.</p>
+
+    <div id="quiz-card" class="card" style="max-width: 720px;">
+      <div class="quiz-progress" id="quiz-progress"></div>
+      <div id="quiz-body"></div>
+    </div>
+
+    <section id="result-section" class="hidden">
+      <div class="card" style="margin-bottom: 14px;">
+        <div class="label" style="font-size:0.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em;">Tu perfil inversor</div>
+        <div class="profile-name" id="profile-name"></div>
+        <p id="profile-desc" style="color:var(--ink-2); font-size:0.92rem; margin-top:6px;"></p>
+      </div>
+
+      <div class="profile-result-grid">
+        <div class="card">
+          <h3 style="font-size:0.95rem;">Cartera orientativa</h3>
+          <div id="alloc-chart"></div>
+          <table class="alloc-table" id="alloc-table"></table>
+        </div>
+        <div class="card">
+          <h3 style="font-size:0.95rem;">¿Es buen momento? Señales actuales por bloque</h3>
+          <div class="reco-list" id="reco-list"></div>
+        </div>
+      </div>
+
+      <button class="restart-btn" id="restart">↺ Repetir el cuestionario</button>
+    </section>
+
+    <p class="disclaimer">
+      ⚠️ Esta herramienta es educativa y orientativa: no constituye asesoramiento financiero personalizado ni una recomendación de compra o venta.
+      Las señales técnicas describen la situación reciente del mercado, no predicen el futuro. Las rentabilidades pasadas no garantizan rentabilidades futuras.
+      Antes de invertir, considera tu situación personal y, si lo necesitas, consulta a un asesor registrado.
+    </p>
+  </main>
+
+  <script src="assets/vendor/apexcharts.min.js"></script>
+  <script type="module" src="assets/js/advisor.js"></script>
+</body>
+</html>

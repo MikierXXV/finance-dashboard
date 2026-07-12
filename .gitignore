@@ -1,0 +1,11 @@
+# Datos generados (los produce el workflow / fetch_data.py)
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# SO / editor
+.DS_Store
+Thumbs.db
