@@ -47,6 +47,8 @@ jobs:
 
       - name: Configurar Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true # crea el sitio de Pages si aún no existe
 
       - name: Subir artefacto
         uses: actions/upload-pages-artifact@v3
