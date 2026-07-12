@@ -4,6 +4,9 @@ que consume el dashboard estático.
 Salida (relativa a la raíz del repo):
   data/summary.json        -> todos los activos con retornos, señales y sparkline
   data/history/<id>.json   -> serie diaria [fecha, cierre] de ~6 años por activo
+  data/fx.json             -> tipos de cambio diarios frente al euro (selector divisa)
+  data/news/<id>.json      -> titulares recientes del activo (Yahoo Finance RSS)
+  data/info/<id>.json      -> ficha informativa: descripción, recorrido, composición
   data/meta.json           -> timestamp de generación y activos fallidos
 
 Uso:  python scripts/fetch_data.py
@@ -15,7 +18,10 @@ import json
 import math
 import sys
 import time
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import pandas as pd
@@ -23,11 +29,13 @@ import requests
 import yfinance as yf
 
 sys.path.insert(0, str(Path(__file__).parent))
-from assets_config import ASSETS, CATEGORIES
+from assets_config import ASSETS, CATEGORIES, FX_CURRENCIES
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 HISTORY_DIR = DATA_DIR / "history"
+NEWS_DIR = DATA_DIR / "news"
+INFO_DIR = DATA_DIR / "info"
 
 NOW = datetime.now(timezone.utc)
 CURRENT_YEAR = NOW.year
@@ -195,6 +203,17 @@ def compute_signals(closes: pd.Series, last_price: float, returns: dict) -> dict
     }
 
 
+def compute_track_record(closes: pd.Series, last_price: float) -> dict:
+    """CAGR a 5 años y drawdown máximo del periodo, para la ficha informativa."""
+    last_date = closes.index[-1].to_pydatetime()
+    base = price_on_or_before(closes, last_date - timedelta(days=5 * 365))
+    cagr5y = None
+    if base and base > 0 and closes.index[0].to_pydatetime() <= last_date - timedelta(days=4 * 365):
+        cagr5y = round(((last_price / base) ** (1 / 5) - 1) * 100, 2)
+    max_dd = round(float((closes / closes.cummax() - 1.0).min()) * 100, 1)
+    return {"cagr5y": cagr5y, "maxDrawdown": max_dd}
+
+
 def sparkline(closes: pd.Series, points: int = 52) -> list[float]:
     """Últimos ~12 meses muestreados semanalmente para la mini-gráfica de la tabla."""
     last_date = closes.index[-1]
@@ -210,17 +229,114 @@ def history_records(closes: pd.Series) -> list[list]:
     return [[idx.strftime("%Y-%m-%d"), round(float(v), 4)] for idx, v in closes.items()]
 
 
+# ---------------------------------------------------------------- fx
+
+def build_fx(batch: pd.DataFrame) -> dict[str, list]:
+    """Series diarias de tipos de cambio: unidades de divisa por 1 EUR."""
+    fx = {}
+    for cur in FX_CURRENCIES:
+        closes = extract_closes(batch, f"EUR{cur}=X")
+        if closes is None:
+            print(f"[warn] sin tipo de cambio EUR/{cur}")
+            continue
+        fx[cur] = history_records(closes)
+    return fx
+
+
+# ---------------------------------------------------------------- noticias
+
+NEWS_HEADERS = {"User-Agent": "Mozilla/5.0 (dashboard educativo)"}
+
+
+def fetch_news(ticker: str, limit: int = 6) -> list[dict]:
+    """Titulares recientes del ticker desde el RSS público de Yahoo Finance."""
+    url = (
+        "https://feeds.finance.yahoo.com/rss/2.0/headline"
+        f"?s={ticker}&region=US&lang=en-US"
+    )
+    try:
+        resp = requests.get(url, headers=NEWS_HEADERS, timeout=12)
+        resp.raise_for_status()
+        root = ET.fromstring(resp.content)
+        items = []
+        for item in root.iter("item"):
+            title = (item.findtext("title") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            pub = (item.findtext("pubDate") or "").strip()
+            if not title or not link:
+                continue
+            try:
+                pub_iso = parsedate_to_datetime(pub).isoformat(timespec="seconds")
+            except Exception:  # noqa: BLE001
+                pub_iso = None
+            items.append({"title": title, "link": link, "pubDate": pub_iso})
+            if len(items) >= limit:
+                break
+        return items
+    except Exception:  # noqa: BLE001 - las noticias son opcionales
+        return []
+
+
+# ---------------------------------------------------------------- ficha informativa
+
+def fetch_composition(asset: dict) -> dict:
+    """Composición (ETFs) o datos fundamentales (acciones) desde Yahoo. Opcional."""
+    out: dict = {}
+    try:
+        ticker = yf.Ticker(asset["ticker"])
+        if asset.get("kind") == "etf":
+            fd = ticker.funds_data
+            th = fd.top_holdings
+            if th is not None and len(th):
+                out["holdings"] = [
+                    {"name": str(row.get("Name", idx)), "pct": round(float(row["Holding Percent"]) * 100, 2)}
+                    for idx, row in th.iterrows()
+                    if pd.notna(row.get("Holding Percent"))
+                ]
+            sw = fd.sector_weightings
+            if sw:
+                out["sectors"] = sorted(
+                    ({"name": k, "pct": round(float(v) * 100, 2)} for k, v in sw.items() if v),
+                    key=lambda s: -s["pct"],
+                )
+        elif asset.get("kind") == "stock":
+            info = ticker.info or {}
+            out["fundamentals"] = {
+                "sector": info.get("sector"),
+                "industry": info.get("industry"),
+                "marketCap": info.get("marketCap"),
+                "trailingPE": info.get("trailingPE"),
+                "dividendYield": info.get("dividendYield"),
+            }
+    except Exception:  # noqa: BLE001 - la composición es opcional
+        pass
+    return out
+
+
 # ---------------------------------------------------------------- principal
 
 def build() -> int:
     DATA_DIR.mkdir(exist_ok=True)
-    HISTORY_DIR.mkdir(exist_ok=True)
+    for d in (HISTORY_DIR, NEWS_DIR, INFO_DIR):
+        d.mkdir(exist_ok=True)
 
-    tickers = [a["ticker"] for a in ASSETS]
-    print(f"Descargando {len(tickers)} activos desde {HISTORY_START}...")
+    tickers = [a["ticker"] for a in ASSETS] + [f"EUR{c}=X" for c in FX_CURRENCIES]
+    print(f"Descargando {len(tickers)} series (activos + FX) desde {HISTORY_START}...")
     batch = download_all(tickers)
 
+    fx = build_fx(batch)
+    (DATA_DIR / "fx.json").write_text(json.dumps(fx), encoding="utf-8")
+
     spot = coingecko_spot_prices([a["coingecko_id"] for a in ASSETS if a.get("coingecko_id")])
+
+    # Noticias y composición en paralelo (opcionales, tolerantes a fallos).
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        # news_ticker: equivalente cotizado en EE. UU. para activos cuyo RSS
+        # europeo no devuelve titulares (UCITS).
+        news_jobs = {a["id"]: pool.submit(fetch_news, a.get("news_ticker", a["ticker"])) for a in ASSETS}
+        comp_jobs = {a["id"]: pool.submit(fetch_composition, a) for a in ASSETS if a.get("kind") in ("etf", "stock")}
+        news = {aid: job.result() for aid, job in news_jobs.items()}
+        composition = {aid: job.result() for aid, job in comp_jobs.items()}
 
     assets_out = []
     failures = []
@@ -257,6 +373,25 @@ def build() -> int:
         (HISTORY_DIR / f"{asset['id']}.json").write_text(
             json.dumps({"id": asset["id"], "series": history_records(closes)}),
             encoding="utf-8",
+        )
+
+        (NEWS_DIR / f"{asset['id']}.json").write_text(
+            json.dumps({"id": asset["id"], "items": news.get(asset["id"], [])}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+        info = {
+            "id": asset["id"],
+            "name": asset["name"],
+            "kind": asset.get("kind"),
+            "category": asset["category"],
+            "currency": asset["currency"],
+            "description": asset.get("description", ""),
+            "track": compute_track_record(closes, last_price),
+            **composition.get(asset["id"], {}),
+        }
+        (INFO_DIR / f"{asset['id']}.json").write_text(
+            json.dumps(info, ensure_ascii=False), encoding="utf-8"
         )
 
     summary = {

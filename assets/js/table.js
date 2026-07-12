@@ -22,7 +22,7 @@ function retCell(value, period) {
   return `<td class="ret" style="${heatStyle(value, period)}"><span class="${cls}">${text}</span></td>`;
 }
 
-export function renderTable(assets, tbody, onRowClick) {
+export function renderTable(assets, tbody, onRowClick, priceFor = null) {
   destroySparklines();
   tbody.innerHTML = "";
 
@@ -30,12 +30,13 @@ export function renderTable(assets, tbody, onRowClick) {
     const tr = document.createElement("tr");
     tr.dataset.id = asset.id;
     const r = asset.returns;
+    const p = priceFor ? priceFor(asset) : { value: asset.price, currency: asset.currency };
     tr.innerHTML = `
       <td>
         <span class="asset-name">${asset.name}</span>
         <span class="asset-ticker">${asset.ticker}</span>
       </td>
-      <td style="font-weight:600;">${fmtPrice(asset.price, asset.currency)}</td>
+      <td style="font-weight:600;">${fmtPrice(p.value, p.currency)}</td>
       ${retCell(r.d1, "d1")}
       ${retCell(r.w1, "w1")}
       ${retCell(r.m1, "m1")}

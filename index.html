@@ -22,6 +22,11 @@
         <a href="index.html" class="active">Mercados</a>
         <a href="advisor.html">Robo-Advisor</a>
       </nav>
+      <select id="currency-select" class="currency-select" title="Divisa de los precios">
+        <option value="original">Divisa original</option>
+        <option value="EUR">EUR €</option>
+        <option value="USD">USD $</option>
+      </select>
       <button class="theme-toggle" id="theme-toggle" title="Cambiar tema">◐</button>
     </div>
   </header>
@@ -67,6 +72,7 @@
               <h3 id="detail-name"></h3>
               <span class="detail-price" id="detail-price"></span>
               <span id="detail-badge"></span>
+              <button class="info-toggle" id="info-toggle" title="Ficha informativa">ℹ️ Información</button>
             </div>
             <div class="range-buttons" id="range-buttons">
               <button data-range="1M">1M</button>
@@ -82,8 +88,12 @@
             <div id="annual-chart"></div>
             <h3 style="font-size:0.95rem; margin:14px 0 0;">Señales técnicas</h3>
             <ul class="signal-list" id="signal-list"></ul>
+            <h3 style="font-size:0.95rem; margin:16px 0 0;">Noticias <span class="news-source">Yahoo Finance · en inglés</span></h3>
+            <ul class="news-list" id="news-list"></ul>
           </div>
         </div>
+        <div class="card info-panel hidden" id="info-panel"></div>
+        <p class="footnote">Las rentabilidades (%) se calculan siempre en la divisa original de cada activo; el selector de divisa convierte precios y gráfico con el tipo de cambio de cada fecha.</p>
       </section>
 
       <section>

@@ -3,6 +3,8 @@
 import { loadSummary, loadHistory, fmtPrice, fmtDateTime, signalBadge } from "./data.js";
 import { renderTable, renderKpis } from "./table.js";
 import { renderSignalList } from "./signals.js";
+import { loadFx, convert, displayPrice, getCurrencyPref, setCurrencyPref } from "./fx.js";
+import { loadInfo, loadNews, renderNews, renderInfoPanel } from "./info.js";
 import {
   renderAreaChart, renderAnnualBars, renderCompareChart,
   rerenderAll, rerenderSparklines, seriesPalette,
@@ -54,7 +56,32 @@ function renderTabs() {
 }
 
 function refreshTable() {
-  renderTable(assetsInCategory(activeCategory), document.getElementById("table-body"), openDetail);
+  renderTable(
+    assetsInCategory(activeCategory),
+    document.getElementById("table-body"),
+    openDetail,
+    (asset) => displayPrice(asset)
+  );
+}
+
+// ------------------------------------------------------------------ divisa
+
+function setupCurrencySelect() {
+  const select = document.getElementById("currency-select");
+  select.value = getCurrencyPref();
+  select.addEventListener("change", () => {
+    setCurrencyPref(select.value);
+    refreshTable();
+    if (detailAsset) {
+      updateDetailPrice();
+      drawDetailChart();
+    }
+  });
+}
+
+function updateDetailPrice() {
+  const p = displayPrice(detailAsset);
+  document.getElementById("detail-price").textContent = fmtPrice(p.value, p.currency);
 }
 
 // ------------------------------------------------------------------ detalle
@@ -70,11 +97,17 @@ async function openDetail(asset, { scroll = true } = {}) {
   detailAsset = asset;
   document.getElementById("detail-section").classList.remove("hidden");
   document.getElementById("detail-name").textContent = asset.name;
-  document.getElementById("detail-price").textContent = fmtPrice(asset.price, asset.currency);
+  updateDetailPrice();
   document.getElementById("detail-badge").innerHTML = signalBadge(asset.signals.label);
+
+  // El panel informativo vuelve a estado cerrado al cambiar de activo.
+  document.getElementById("info-panel").classList.add("hidden");
 
   renderAnnualBars("annual-chart", asset.annual);
   renderSignalList(asset, document.getElementById("signal-list"));
+  loadNews(asset.id).then((items) => {
+    if (detailAsset === asset) renderNews(items, document.getElementById("news-list"));
+  });
   await drawDetailChart();
 
   if (scroll) document.getElementById("detail-title-anchor").scrollIntoView({ block: "start" });
@@ -82,11 +115,35 @@ async function openDetail(asset, { scroll = true } = {}) {
 
 async function drawDetailChart() {
   const series = await loadHistory(detailAsset.id);
-  const points = sliceRange(series, detailRange).map(([d, v]) => [new Date(d).getTime(), v]);
+  const pref = getCurrencyPref();
+  const native = detailAsset.currency;
+  const convertTo = pref !== "original" && native !== "%" && native !== pref ? pref : null;
+  const points = [];
+  for (const [d, v] of sliceRange(series, detailRange)) {
+    const value = convertTo ? convert(v, native, convertTo, d) : v;
+    if (value !== null) points.push([new Date(d).getTime(), value]);
+  }
   renderAreaChart("detail-chart", {
     name: detailAsset.name,
     series: points,
-    currency: detailAsset.currency,
+    currency: convertTo ?? native,
+  });
+}
+
+// ------------------------------------------------------------------ ficha informativa
+
+function setupInfoToggle() {
+  document.getElementById("info-toggle").addEventListener("click", async () => {
+    const panel = document.getElementById("info-panel");
+    if (!detailAsset) return;
+    if (!panel.classList.contains("hidden")) {
+      panel.classList.add("hidden");
+      return;
+    }
+    panel.innerHTML = `<p class="news-empty">Cargando ficha…</p>`;
+    panel.classList.remove("hidden");
+    const info = await loadInfo(detailAsset.id);
+    renderInfoPanel(info, detailAsset, panel);
   });
 }
 
@@ -194,9 +251,10 @@ async function init() {
     renderChips(); // los puntos de color de los chips cambian con el tema
   });
   setupRangeButtons();
+  setupInfoToggle();
 
   try {
-    summary = await loadSummary();
+    [summary] = await Promise.all([loadSummary(), loadFx()]);
   } catch (err) {
     document.getElementById("loading").classList.add("hidden");
     const box = document.getElementById("error");
@@ -207,6 +265,7 @@ async function init() {
 
   document.getElementById("updated-at").textContent = `Actualizado: ${fmtDateTime(summary.generatedAt)}`;
   activeCategory = Object.keys(summary.categories)[0];
+  setupCurrencySelect();
 
   document.getElementById("loading").classList.add("hidden");
   document.getElementById("dashboard").classList.remove("hidden");
